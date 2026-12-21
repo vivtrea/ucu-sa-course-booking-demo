@@ -53,6 +53,7 @@ th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--tint); color: var(--blue); white-space: nowrap; }
 .badge.Relocated { background: var(--okbg); color: var(--ok); }
 .badge.Cancelled { background: #eee; color: #555; }
+.badge.action { background: #fff4d6; color: #7a5200; }
 .stars { color: var(--yellow); letter-spacing: -1px; }
 
 .form { margin-top: 16px; display: grid; gap: 12px; max-width: 640px; }
@@ -124,7 +125,7 @@ button, .opts label, .qitem, .rolecard, .card, .tabs button, select, input, text
   transition: background-color .18s var(--ease), border-color .18s var(--ease), box-shadow .18s var(--ease),
     transform .18s var(--ease), color .18s var(--ease), opacity .18s var(--ease);
 }
-button:not(:disabled):hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+@media (hover: hover) { button:not(:disabled):hover { transform: translateY(-1px); box-shadow: var(--shadow); } }
 button:not(:disabled):active { transform: translateY(0) scale(.98); box-shadow: none; }
 .primary:not(:disabled):hover { background: #0057b8; border-color: #0057b8; }
 .link:hover, .brand:hover, .tabs button:hover { box-shadow: none; }
@@ -138,7 +139,7 @@ select:hover, input:hover, textarea:hover { border-color: var(--blue); }
 .rolecard:hover .num { background: var(--blue); color: #fff; }
 .num { transition: background-color .2s var(--ease), color .2s var(--ease); }
 
-.opts label:hover { border-color: var(--blue); transform: translateY(-1px); box-shadow: var(--shadow); }
+@media (hover: hover) { .opts label:hover { border-color: var(--blue); transform: translateY(-1px); box-shadow: var(--shadow); } }
 .opts label.sel { animation: pick .25s var(--ease); }
 .qitem:hover { border-color: var(--blue); }
 .caseview .card:hover, .landing .card:hover { box-shadow: var(--shadow); }
@@ -179,3 +180,38 @@ main > *, .phone > *, .caseview > * { animation: rise .35s var(--ease) both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, .modal[open]::backdrop { animation: none !important; transition: none !important; }
 }
+
+/* traveler layout after usability test */
+.done { margin-bottom: 12px; }
+.choices { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.listhead { margin: 14px 0 6px; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 15px; }
+.sortbar .listhead { margin: 0; }
+.stickybar { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(rgba(255,255,255,0), #fff 30%); }
+.phone select, .how summary { min-height: 44px; }
+.how summary { display: flex; align-items: center; }
+.free { font-size: 13px; }
+
+/* phone widths (QA defect D1): table scrolls inside its card, dialog fits, header stays compact */
+.tablewrap { overflow-x: auto; }
+.row > label { flex: 1 1 140px; min-width: 0; }
+.row { flex-wrap: wrap; }
+.row input { width: 100%; }
+@media (max-width: 600px) {
+  .top { padding: 8px 12px; gap: 8px; }
+  .brand b { display: none; }
+  .tabs button { padding: 5px 8px; font-size: 14px; }
+  .sim { margin-left: 0; font-size: 12px; gap: 6px; }
+  .sim button, .sim label { padding: 4px 7px; }
+  .layout { padding: 12px; gap: 12px; }
+  .modal { padding: 14px; width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+  .actions { flex-wrap: wrap; }
+}
+
+.layout > main { min-width: 0; }  /* let the table scroll inside its card instead of widening the page */
+.phone { margin: 0 auto; }
+/* projector legibility (rehearsal) */
+.log li { font-size: 14px; }
+.log li small { font-size: 12px; }
+.badge { font-size: 13px; }
+.tag { font-size: 12px; }
+.nowrap { white-space: nowrap; }
