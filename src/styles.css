@@ -94,9 +94,26 @@ th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); }
 .prio.High { background: var(--errbg); color: var(--err); }
 .caseview { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .caseview .card:nth-child(n+3), .resolve { grid-column: 1 / -1; }
-.resolve { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 @media (max-width: 900px) {
   .layout, .landing, .agent, .caseview { grid-template-columns: 1fr; }
   .log { position: static; max-height: none; }
 }
+
+.log li.ok, .log li.bad, .log li.warn { border-top-color: transparent; border-radius: 8px; padding: 8px; margin-top: 4px; }
+.log li.ok { background: var(--okbg); color: var(--ok); }
+.log li.bad { background: var(--errbg); color: var(--err); }
+.log li.warn { background: #fff4d6; color: #7a5200; }
+.log li small { color: var(--muted); }
+
+.modal { border: 0; border-radius: 14px; padding: 20px; width: min(640px, 92vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
+.modal::backdrop { background: rgba(11, 31, 77, .45); }
+.modal .form { margin: 0; }
+.next { font-size: 14px; color: var(--muted); margin: 4px 0 10px; }
+.summary { margin-top: 10px; line-height: 1.6; }
+.big-free { font-size: 14px; margin-top: 6px; }
+.confirm-cancel { margin-top: 10px; background: var(--errbg); border-color: #f3c2c4; }
+.resolve { display: grid; gap: 10px; }
+.note { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.note textarea { padding: 7px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; }
+.resolve .actions { align-items: center; justify-content: space-between; }

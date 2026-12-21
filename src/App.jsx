@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { seed, START } from './data.js'
 import * as L from './logic.js'
 
@@ -9,7 +9,7 @@ function reducer(state, a) {
   if (a.type === 'reset') return fresh()
   const s = structuredClone(state)
   const now = nowOf(s)
-  s.flash = null
+  if (a.type !== 'tick') s.flash = null // keep "no longer available" visible while the presenter talks
   switch (a.type) {
     case 'clock': s.clockOffset += 2 * L.H; break
     case 'sellout': s.sellOutNext = !s.sellOutNext; break
@@ -18,8 +18,9 @@ function reducer(state, a) {
       if (!L.confirm(s, a.caseId, a.hotelId, now).ok) s.flash = 'This option is no longer available. We refreshed the list.'
       break
     case 'cancel': L.cancelWithRefund(s, a.caseId, now); break
-    case 'support': L.escalate(s, L.caseOf(s, a.caseId), now, 'traveler found no suitable alternative'); break
-    case 'resolve': L.agentResolve(s, a.caseId, a.outcome, now); break
+    case 'resolve':
+      if (!L.agentResolve(s, a.caseId, a.outcome, now, { hotelId: a.hotelId, note: a.note })) s.flash = 'Booking failed: that room is no longer available. The case stays escalated; pick another hotel.'
+      break
     case 'payment': L.refreshPayment(s, a.resId, now); break
   }
   L.escalateDue(s, nowOf(s))
@@ -27,7 +28,7 @@ function reducer(state, a) {
 }
 
 const fmt = (ms, o = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) =>
-  new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/Kyiv', ...o })
+  new Date(ms).toLocaleString('en-GB', { timeZone: 'Europe/Kiev', ...o })
 const fmtDay = (ms) => fmt(ms, { day: 'numeric', month: 'short' })
 const fmtTime = (ms) => fmt(ms, { hour: '2-digit', minute: '2-digit' })
 const ago = (ms, now) => { const m = Math.round((now - ms) / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
@@ -106,10 +107,10 @@ function Landing({ setRole }) {
           <h2>Demo script</h2>
           <ol className="script">
             <li><b>Partner</b>: Hotel Lviv Center is overbooked. Report reservation 4412 998, propose UCU INN.</li>
-            <li><b>Traveler</b>: Olena sees the case, compares up to 10 options and confirms one.</li>
-            <li><b>Result</b>: new booking, partner told the price difference, resolution time against 4.5 h.</li>
-            <li><b>Exception</b>: Reset, repeat, tick <i>Sell out next room</i> before Confirm. The list refreshes.</li>
-            <li><b>Agent</b>: press <i>Clock +2 h</i>; unsolved cases join the queue with priority.</li>
+            <li><b>Traveler</b>: Olena compares up to 10 options, picks Rynok Square Suites and confirms.</li>
+            <li><b>Result</b>: new booking, partner told the EUR 90 difference, resolution time against 4.5 h.</li>
+            <li><b>Exception</b>: Reset, repeat, tick <i>Sell out next room</i> before confirming. The list refreshes; pick another.</li>
+            <li><b>Escalation</b>: report 4412 851 with "I will relocate", press <i>Clock +2 h</i>, resolve it as the agent.</li>
           </ol>
         </div>
       </section>
@@ -157,47 +158,58 @@ function Partner({ s, now, dispatch }) {
   )
 }
 
+// Modal dialog: native <dialog> gives Esc to close and keeps keyboard focus inside.
 function ReportForm({ s, r, onCancel, onSubmit }) {
-  const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
+  const ref = useRef(null)
+  useEffect(() => { ref.current.showModal() }, [])
+  const day = (ms) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' })
   const [f, setF] = useState({ type: '', from: day(r.checkIn), to: day(r.checkOut), relocation: '', proposedHotelId: '', comment: '' })
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const err = L.validateReport(s, r, f)
-  const nearby = s.hotels.filter((h) => h.id !== r.hotelId).sort((a, b) => a.name.localeCompare(b.name))
+  const orig = s.hotels.find((h) => h.id === r.hotelId)
+  const options = s.hotels.filter((h) => h.id !== r.hotelId)
+    .map((h) => ({ h, why: L.ineligibleReason(orig, h, r) }))
+    .sort((a, b) => !!a.why - !!b.why || a.h.name.localeCompare(b.h.name)) // eligible first
   return (
-    <form className="card form" onSubmit={(e) => { e.preventDefault(); if (!Object.keys(err).length) onSubmit(f) }}>
-      <h3>Report disruption · {r.id} · {r.guest}</h3>
-      <label>Disruption type
-        <select value={f.type} onChange={set('type')}><option value="">Choose…</option><option>Overbooking</option><option>Property closure</option></select>
-        {err.type && f.type === '' && <em>{err.type}</em>}
-      </label>
-      <div className="row">
-        <label>Affected from<input type="date" value={f.from} onChange={set('from')} /></label>
-        <label>to<input type="date" value={f.to} onChange={set('to')} /></label>
-      </div>
-      {err.dates && <em>{err.dates}</em>}
-      <fieldset>
-        <legend>Relocation</legend>
-        <label className="inline"><input type="radio" name="rel" checked={f.relocation === 'will'} onChange={() => setF({ ...f, relocation: 'will' })} /> I will relocate the guest</label>
-        <label className="inline"><input type="radio" name="rel" checked={f.relocation === 'cannot'} onChange={() => setF({ ...f, relocation: 'cannot' })} /> I cannot relocate the guest</label>
-      </fieldset>
-      {f.relocation === 'will' && (
-        <label>Proposed alternative property
-          <select value={f.proposedHotelId} onChange={set('proposedHotelId')}>
-            <option value="">Choose…</option>
-            {nearby.map((h) => <option key={h.id} value={h.id}>{h.name} · {h.stars}★ · {h.score.toFixed(1)}</option>)}
-          </select>
-          {err.proposed && f.proposedHotelId && <em>{err.proposed}</em>}
+    <dialog ref={ref} className="modal" onCancel={onCancel} aria-labelledby="report-title">
+      <form className="form" onSubmit={(e) => { e.preventDefault(); if (!Object.keys(err).length) onSubmit(f) }}>
+        <h3 id="report-title">Report disruption · {r.id} · {r.guest}</h3>
+        <label>Disruption type
+          <select value={f.type} onChange={set('type')}><option value="">Choose…</option><option>Overbooking</option><option>Property closure</option></select>
+          {err.type && <em>{err.type}</em>}
         </label>
-      )}
-      <label>Comment (optional)
-        <textarea rows="2" value={f.comment} onChange={set('comment')} placeholder="e.g. Guest informed by phone" />
-        <small className="muted">{f.comment.length}/1000</small>{err.comment && <em>{err.comment}</em>}
-      </label>
-      <div className="actions">
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button className="primary" disabled={Object.keys(err).length > 0}>Submit</button>
-      </div>
-    </form>
+        <div className="row">
+          <label>Affected from<input type="date" value={f.from} onChange={set('from')} /></label>
+          <label>to<input type="date" value={f.to} onChange={set('to')} /></label>
+        </div>
+        {err.dates && <em>{err.dates}</em>}
+        <fieldset>
+          <legend>Relocation</legend>
+          <label className="inline"><input type="radio" name="rel" checked={f.relocation === 'will'} onChange={() => setF({ ...f, relocation: 'will' })} /> I will relocate the guest</label>
+          <label className="inline"><input type="radio" name="rel" checked={f.relocation === 'cannot'} onChange={() => setF({ ...f, relocation: 'cannot' })} /> I cannot relocate the guest</label>
+          {err.relocation && <em>{err.relocation}</em>}
+        </fieldset>
+        {f.relocation === 'will' && (
+          <label>Proposed alternative property
+            <select value={f.proposedHotelId} onChange={set('proposedHotelId')}>
+              <option value="">Choose…</option>
+              {options.map(({ h, why }) => (
+                <option key={h.id} value={h.id} disabled={!!why}>{h.name} · {h.stars}★ · {h.score.toFixed(1)}{why ? ` — not eligible: ${why}` : ''}</option>
+              ))}
+            </select>
+            {err.proposed && <em>{err.proposed}</em>}
+          </label>
+        )}
+        <label>Comment (optional)
+          <textarea rows="2" value={f.comment} onChange={set('comment')} placeholder="e.g. Guest informed by phone" />
+          <small className="muted">{f.comment.length}/1000</small>{err.comment && <em>{err.comment}</em>}
+        </label>
+        <div className="actions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button className="primary" disabled={Object.keys(err).length > 0}>Submit</button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 
@@ -206,6 +218,8 @@ function Traveler({ s, now, dispatch }) {
   const c = [...s.cases].reverse().find((x) => x.reservationId === r.id)
   const [sortBy, setSort] = useState('distance')
   const [pick, setPick] = useState(null)
+  const [review, setReview] = useState(false)
+  const [askCancel, setAskCancel] = useState(false)
   const orig = hotelOf(s, r.hotelId)
   return (
     <div className="phone">
@@ -220,14 +234,34 @@ function Traveler({ s, now, dispatch }) {
 
       {c && c.status !== 'Resolved' && (() => {
         const opts = L.alternatives(s, c.id, sortBy)
+        const chosen = pick && opts.find((o) => o.hotel.id === pick)
+        const awaiting = c.status === 'Awaiting relocation'
         return (
           <>
-            <div className="warn">Your booking is affected: <b>{c.type}</b>. {c.status === 'Escalated to CS' ? 'Our support team is handling your case, but you can still choose below.' : 'Choose a new place to stay at no extra cost.'} <small>Case {c.id}</small></div>
+            <div className="warn">
+              Your booking is affected: <b>{c.type}</b>. <small>Case {c.id}</small>
+              {awaiting && <div><b>Decision by {fmtTime(c.deadline)}</b> · {ago(now, c.deadline)} left</div>}
+            </div>
+            <p className="next">
+              {awaiting
+                ? <>What happens next: choose a hotel at no extra cost, or cancel for a full refund. If you don't choose by {fmtTime(c.deadline)}, our support team will contact you.</>
+                : <>Our support team is handling your case. You can still choose below.</>}
+            </p>
             {s.flash && <div className="err" role="alert">{s.flash}</div>}
+
             {opts.length === 0 ? (
-              <div className="pad">
-                <p><b>We couldn't find a suitable alternative.</b></p>
-                {c.status !== 'Escalated to CS' && <button className="primary" onClick={() => dispatch({ type: 'support', caseId: c.id })}>Contact support</button>}
+              <p className="pad"><b>We couldn't find a suitable alternative.</b> Our support team will contact you.</p>
+            ) : review && chosen ? (
+              <div className="card summary">
+                <h4>Your new hotel</h4>
+                <b>{chosen.hotel.name}</b> <Stars n={chosen.hotel.stars} /><br />
+                {fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {r.guests} guests · {chosen.hotel.roomType}<br />
+                <small className="muted">{chosen.km.toFixed(1)} km from {orig.name} · {chosen.hotel.cancellation}</small>
+                <div className="free big-free">No extra cost</div>
+                <div className="actions">
+                  <button onClick={() => setReview(false)}>Back</button>
+                  <button className="primary" onClick={() => { dispatch({ type: 'confirm', caseId: c.id, hotelId: pick }); setPick(null); setReview(false) }}>Confirm new hotel</button>
+                </div>
               </div>
             ) : (
               <>
@@ -257,10 +291,19 @@ function Traveler({ s, now, dispatch }) {
                     </li>
                   ))}
                 </ul>
-                <button className="primary wide" disabled={!pick} onClick={() => { dispatch({ type: 'confirm', caseId: c.id, hotelId: pick }); setPick(null) }}>Confirm</button>
+                <button className="primary wide" disabled={!chosen} onClick={() => setReview(true)}>Continue</button>
               </>
             )}
-            <button className="link" onClick={() => dispatch({ type: 'cancel', caseId: c.id })}>Cancel with full refund instead</button>
+
+            {askCancel ? (
+              <div className="card confirm-cancel" role="group" aria-label="Confirm cancellation">
+                Cancel booking {r.id} and get a full refund of <b>EUR {r.price}</b>?
+                <div className="actions">
+                  <button onClick={() => setAskCancel(false)}>Keep my booking</button>
+                  <button className="primary" onClick={() => { dispatch({ type: 'cancel', caseId: c.id }); setAskCancel(false) }}>Yes, cancel and refund</button>
+                </div>
+              </div>
+            ) : <button className="link" onClick={() => setAskCancel(true)}>Cancel with full refund instead</button>}
           </>
         )
       })()}
@@ -271,12 +314,17 @@ function Traveler({ s, now, dispatch }) {
             <>
               <div className="big">✓ You're booked at {hotelOf(s, c.newHotelId).name}</div>
               <p>Booking <b>{c.bookingRef}</b> · {fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · no extra cost for you.</p>
+              <div className="kpi">
+                <span>Resolved in</span><b>{L.resolutionMin(c)} min</b>
+                <small>Baseline 4.5 h · target ≤ 45 min (K1)</small>
+              </div>
             </>
-          ) : <div className="big">✓ {c.outcome}</div>}
-          <div className="kpi">
-            <span>Resolved in</span><b>{L.resolutionMin(c)} min</b>
-            <small>Baseline 4.5 h · target ≤ 45 min (K1)</small>
-          </div>
+          ) : (
+            <>
+              <div className="big">✓ {c.outcome}</div>
+              <p>Refund of EUR {r.price} started. It reaches your card through the usual refund process.</p>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -286,7 +334,6 @@ function Traveler({ s, now, dispatch }) {
 function Agent({ s, now, dispatch }) {
   const q = L.queue(s, now)
   const [sel, setSel] = useState(null)
-  const [outcome, setOutcome] = useState('')
   const c = sel && L.caseOf(s, sel)
   return (
     <div className="agent">
@@ -294,22 +341,27 @@ function Agent({ s, now, dispatch }) {
         <h3>Escalated cases ({q.length})</h3>
         {q.length === 0 && <p className="muted">Queue is empty.</p>}
         {q.map(({ c, r, p }) => (
-          <button key={c.id} className={`qitem ${sel === c.id ? 'on' : ''}`} onClick={() => { setSel(c.id); setOutcome('') }}>
+          <button key={c.id} className={`qitem ${sel === c.id ? 'on' : ''}`} onClick={() => setSel(c.id)}>
             <span className={`prio ${p}`}>{p}</span> <b>{c.id}</b> · {c.type}<br />
             <small>{r.id} · {hotelOf(s, r.hotelId).name} · check-in {fmtDay(r.checkIn)}</small><br />
             <small className="muted">{ago(c.createdAt, now)} since creation · partner relocation attempt: {c.relocation === 'will' ? 'Yes' : 'No'}</small>
           </button>
         ))}
       </div>
-      {c ? <CaseView s={s} c={c} now={now} dispatch={dispatch} outcome={outcome} setOutcome={setOutcome} />
+      {c ? <CaseView key={c.id} s={s} c={c} now={now} dispatch={dispatch} />
         : <div className="card muted">Open a case from the queue.</div>}
     </div>
   )
 }
 
-function CaseView({ s, c, now, dispatch, outcome, setOutcome }) {
+function CaseView({ s, c, now, dispatch }) {
   const r = s.reservations.find((x) => x.id === c.reservationId)
   const p = r.payment
+  const [outcome, setOutcome] = useState('')
+  const [hotelId, setHotel] = useState('')
+  const [note, setNote] = useState('')
+  const opts = c.status === 'Escalated to CS' ? L.alternatives(s, c.id) : []
+  const ready = outcome && (outcome !== 'Relocated' || opts.some((o) => o.hotel.id === hotelId))
   return (
     <div className="caseview">
       <div className="card"><h4>Reservation</h4>
@@ -325,17 +377,33 @@ function CaseView({ s, c, now, dispatch, outcome, setOutcome }) {
         {c.id} · {c.type} · <b>{c.status}</b>{c.outcome && ` (${c.outcome})`}<br />
         Priority {L.priority(r, now)} · relocation deadline {fmt(c.deadline)}
         {c.comment && <><br /><small>Partner comment: “{c.comment}”</small></>}
+        {c.bookingRef && <><br /><small>New booking {c.bookingRef} at {hotelOf(s, c.newHotelId).name}</small></>}
       </div>
       <div className="card"><h4>Timeline</h4>
         <ul className="timeline">{c.events.map((e, i) => <li key={i}><small>{fmt(e.at)} · {e.actor}</small><br />{e.text}</li>)}</ul>
       </div>
       {c.status === 'Escalated to CS' && (
         <div className="card resolve">
-          <select value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
-            <option value="">Select outcome…</option><option>Relocated</option><option>Cancelled with refund</option><option>Payment received</option>
-          </select>
-          <button className="primary" disabled={!outcome} onClick={() => dispatch({ type: 'resolve', caseId: c.id, outcome })}>Resolve case</button>
-          <small className="muted">Rebooking itself happens in the existing CS tools.</small>
+          {s.flash && <div className="err" role="alert">{s.flash}</div>}
+          <div className="row">
+            <select value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
+              <option value="">Select outcome…</option>
+              {L.AGENT_OUTCOMES.map((o) => <option key={o}>{o}</option>)}
+            </select>
+            {outcome === 'Relocated' && (
+              <select value={hotelId} onChange={(e) => setHotel(e.target.value)} aria-label="New hotel">
+                <option value="">Choose a hotel…</option>
+                {opts.map((o) => <option key={o.hotel.id} value={o.hotel.id}>{o.hotel.name} · {o.km.toFixed(1)} km · {o.hotel.score.toFixed(1)}</option>)}
+              </select>
+            )}
+          </div>
+          <label className="note">Internal note (visible to support only)
+            <textarea rows="2" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called guest, agreed on Opera Garden Hotel" />
+          </label>
+          <div className="actions">
+            <small className="muted">The system books the room through the B2B API before marking the case Relocated.</small>
+            <button className="primary" disabled={!ready} onClick={() => dispatch({ type: 'resolve', caseId: c.id, outcome, hotelId, note })}>Resolve case</button>
+          </div>
         </div>
       )}
     </div>
@@ -348,7 +416,7 @@ function Log({ s }) {
       <h3>Simulated integrations</h3>
       <p className="muted">Messages the system would send: email/push, Extranet, B2B API, Payments, SAP.</p>
       {s.messages.length === 0 && <p className="muted">Nothing sent yet.</p>}
-      <ul>{s.messages.map((m, i) => <li key={s.messages.length - i}><small>{fmtTime(m.at)} · {m.channel} → {m.to}</small><br />{m.text}</li>)}</ul>
+      <ul>{s.messages.map((m, i) => <li key={s.messages.length - i} className={m.tone || ''}><small>{fmtTime(m.at)} · {m.channel} → {m.to}</small><br />{m.text}</li>)}</ul>
     </aside>
   )
 }
