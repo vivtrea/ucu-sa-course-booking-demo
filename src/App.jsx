@@ -100,7 +100,7 @@ function Landing({ setRole }) {
         <p>We find the guest a new place to stay at no extra cost. Fast, and without phone calls.</p>
         <ul className="kpis" aria-label="Baseline and target">
           <li><b>4.5 h → 45 min</b><span>Overbooking resolution time (K1)</span></li>
-          <li><b>2.8 → 1.0</b><span>Contacts per disrupted booking (K2)</span></li>
+          <li><b>2.8 → 1.0</b><span>Repeat contacts per case (K2)</span></li>
           <li><b>32% → 65%+</b><span>Post-disruption CSAT (K3)</span></li>
         </ul>
         <small className="kpinote">Baselines from the discovery workshop; confirmed with real data in phase P0.</small>
