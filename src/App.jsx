@@ -15,11 +15,11 @@ function reducer(state, a) {
     case 'sellout': s.sellOutNext = !s.sellOutNext; break
     case 'report': L.report(s, a.resId, a.form, now); break
     case 'confirm':
-      if (!L.confirm(s, a.caseId, a.hotelId, now).ok) s.flash = 'This option is no longer available. We refreshed the list.'
+      if (!L.confirm(s, a.caseId, a.hotelId, now).ok) s.flash = { view: 'traveler', caseId: a.caseId, text: 'This option is no longer available. We refreshed the list.' }
       break
     case 'cancel': L.cancelWithRefund(s, a.caseId, now); break
     case 'resolve':
-      if (!L.agentResolve(s, a.caseId, a.outcome, now, { hotelId: a.hotelId, note: a.note })) s.flash = 'Booking failed: that room is no longer available. The case stays escalated; pick another hotel.'
+      if (!L.agentResolve(s, a.caseId, a.outcome, now, { hotelId: a.hotelId, note: a.note })) s.flash = { view: 'agent', caseId: a.caseId, text: 'Booking failed: that room is no longer available. The case stays escalated; pick another hotel.' }
       break
     case 'payment': L.refreshPayment(s, a.resId, now); break
   }
@@ -32,6 +32,7 @@ const fmt = (ms, o = { day: 'numeric', month: 'short', hour: '2-digit', minute: 
 const fmtDay = (ms) => fmt(ms, { day: 'numeric', month: 'short' })
 const fmtTime = (ms) => fmt(ms, { hour: '2-digit', minute: '2-digit' })
 const ago = (ms, now) => { const m = Math.round((now - ms) / 60000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }
+const guests = (n) => `${n} guest${n === 1 ? '' : 's'}`
 const hotelOf = (s, id) => s.hotels.find((h) => h.id === id)
 const Stars = ({ n }) => <span className="stars" aria-label={`${n} stars`}>{'★'.repeat(n)}</span>
 
@@ -226,7 +227,7 @@ function Traveler({ s, now, dispatch }) {
       <div className="phone-head">Hi, Olena</div>
       <div className="trip">
         <b>{orig.name}</b> <Stars n={orig.stars} /><br />
-        <span className="muted">{fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {r.guests} guests · Booking {r.id}</span><br />
+        <span className="muted">{fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {guests(r.guests)} · Booking {r.id}</span><br />
         <span className={`badge ${r.status.replace(/\W/g, '')}`}>{r.status}</span>
       </div>
 
@@ -247,7 +248,7 @@ function Traveler({ s, now, dispatch }) {
                 ? <>What happens next: choose a hotel at no extra cost, or cancel for a full refund. If you don't choose by {fmtTime(c.deadline)}, our support team will contact you.</>
                 : <>Our support team is handling your case. You can still choose below.</>}
             </p>
-            {s.flash && <div className="err" role="alert">{s.flash}</div>}
+            {s.flash?.view === 'traveler' && s.flash.caseId === c.id && <div className="err" role="alert">{s.flash.text}</div>}
 
             {opts.length === 0 ? (
               <p className="pad"><b>We couldn't find a suitable alternative.</b> Our support team will contact you.</p>
@@ -255,7 +256,7 @@ function Traveler({ s, now, dispatch }) {
               <div className="card summary">
                 <h4>Your new hotel</h4>
                 <b>{chosen.hotel.name}</b> <Stars n={chosen.hotel.stars} /><br />
-                {fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {r.guests} guests · {chosen.hotel.roomType}<br />
+                {fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {guests(r.guests)} · {chosen.hotel.roomType}<br />
                 <small className="muted">{chosen.km.toFixed(1)} km from {orig.name} · {chosen.hotel.cancellation}</small>
                 <div className="free big-free">No extra cost</div>
                 <div className="actions">
@@ -365,7 +366,7 @@ function CaseView({ s, c, now, dispatch }) {
   return (
     <div className="caseview">
       <div className="card"><h4>Reservation</h4>
-        {r.id} · {hotelOf(s, r.hotelId).name}<br />{fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {r.guests} guests · {r.guest}<br />
+        {r.id} · {hotelOf(s, r.hotelId).name}<br />{fmtDay(r.checkIn)} – {fmtDay(r.checkOut)} · {guests(r.guests)} · {r.guest}<br />
         <span className={`badge ${r.status.replace(/\W/g, '')}`}>{r.status}</span>
       </div>
       <div className="card"><h4>Payment</h4>
@@ -384,7 +385,7 @@ function CaseView({ s, c, now, dispatch }) {
       </div>
       {c.status === 'Escalated to CS' && (
         <div className="card resolve">
-          {s.flash && <div className="err" role="alert">{s.flash}</div>}
+          {s.flash?.view === 'agent' && s.flash.caseId === c.id && <div className="err" role="alert">{s.flash.text}</div>}
           <div className="row">
             <select value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
               <option value="">Select outcome…</option>
@@ -401,7 +402,7 @@ function CaseView({ s, c, now, dispatch }) {
             <textarea rows="2" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Called guest, agreed on Opera Garden Hotel" />
           </label>
           <div className="actions">
-            <small className="muted">The system books the room through the B2B API before marking the case Relocated.</small>
+            <small className="muted">Simulated CS tool: books the room through the B2B API, or starts the refund, before the case is closed.</small>
             <button className="primary" disabled={!ready} onClick={() => dispatch({ type: 'resolve', caseId: c.id, outcome, hotelId, note })}>Resolve case</button>
           </div>
         </div>
@@ -416,7 +417,7 @@ function Log({ s }) {
       <h3>Simulated integrations</h3>
       <p className="muted">Messages the system would send: email/push, Extranet, B2B API, Payments, SAP.</p>
       {s.messages.length === 0 && <p className="muted">Nothing sent yet.</p>}
-      <ul>{s.messages.map((m, i) => <li key={s.messages.length - i} className={m.tone || ''}><small>{fmtTime(m.at)} · {m.channel} → {m.to}</small><br />{m.text}</li>)}</ul>
+      <ul>{s.messages.map((m, i) => <li key={s.messages.length - i} className={m.tone ? `tone-${m.tone}` : ''}><small>{fmtTime(m.at)} · {m.channel} → {m.to}</small><br />{m.text}</li>)}</ul>
     </aside>
   )
 }

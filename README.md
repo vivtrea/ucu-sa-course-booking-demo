@@ -82,6 +82,7 @@ Baselines come from the discovery workshop (team role-play with sponsors) and ar
 | Payments by Booking.com, async webhooks | Payment block with *Last updated* and an on-demand status query |
 | SAP ERP cost posting (INT-09) | A log entry with the amount the partner owes |
 | Workflow orchestrator timers (architecture C) | A simulated clock that runs in real time, plus *Clock +2 h* |
+| Existing CS tools for rebooking and refunds (US3 AC6.2) | Two buttons in the Case view: book through the simulated B2B API, or start the refund. "Relocated" still needs a booking reference (M-03) |
 | Sign-in and roles | Role tabs; no accounts |
 
 **Main trade-off.** The B2B API has no temporary room hold, so we book in one atomic call at confirmation instead of
@@ -102,7 +103,7 @@ All rules live in one file of pure functions, [`src/logic.js`](src/logic.js); th
 | US2 AC8: no suitable alternative → escalate to CS | `escalateDue()`, `confirm()` |
 | US2 AC10 / US3 AC6: cancel with full refund (traveler or agent): reservation Cancelled, refund started, partner told | `cancelWithRefund()`, `agentResolve()` |
 | US3 AC6.4: agent "Relocated" only with an eligible hotel and a confirmed booking (guardrail M-03) | `agentResolve()` |
-| US4 AC5: internal note on the case and in the timeline | `agentResolve()` |
+| US4 AC5: internal note on the case and in the timeline (captured when the agent resolves the case) | `agentResolve()` |
 | US2 AC2: ≤ 5 km, ≥ original stars, review score ≥ original − 0.5, available | `ineligibleReason()` |
 | US3 AC3: High priority within 24 h of check-in, recalculated on every read | `priority()`, `queue()` |
 | US4 AC2.3: "Status may be outdated" after 30 min for Authorized / Refund pending | `stale()` |
@@ -133,7 +134,9 @@ assets/              images for this README
 
 Payment failure and retry (US5, so no "Payment received" outcome), AI personalization (deferred to Release 2), real sign-in,
 persistence between page loads, the Mass disruption flag, agent search (US4 AC1), "Payment status unavailable" (US4 AC3),
-the partner recording a relocation after reporting (US3 AC2, AC5), hotel photos, and date-based availability (one room count per hotel). Project documents (requirements, risk register, test plan,
+the partner recording a relocation after reporting (US3 AC2, AC5), a Contact support button (support is notified automatically
+when no alternative fits), agent relocation outside the eligibility criteria, notes outside case resolution, hotel photos,
+and date-based availability (one room count per hotel). Project documents (requirements, risk register, test plan,
 rollout plan) are in the team's shared Drive folder.
 
 ## Team

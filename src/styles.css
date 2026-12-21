@@ -100,10 +100,10 @@ th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); }
   .log { position: static; max-height: none; }
 }
 
-.log li.ok, .log li.bad, .log li.warn { border-top-color: transparent; border-radius: 8px; padding: 8px; margin-top: 4px; }
-.log li.ok { background: var(--okbg); color: var(--ok); }
-.log li.bad { background: var(--errbg); color: var(--err); }
-.log li.warn { background: #fff4d6; color: #7a5200; }
+.log li.tone-ok, .log li.tone-bad, .log li.tone-warn { border-top-color: transparent; border-radius: 8px; padding: 8px; margin-top: 4px; }
+.log li.tone-ok { background: var(--okbg); color: var(--ok); }
+.log li.tone-bad { background: var(--errbg); color: var(--err); }
+.log li.tone-warn { background: #fff4d6; color: #7a5200; }
 .log li small { color: var(--muted); }
 
 .modal { border: 0; border-radius: 14px; padding: 20px; width: min(640px, 92vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
