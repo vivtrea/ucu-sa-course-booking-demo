@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://vivtrea.github.io/ucu-sa-course-booking-demo/"><img src="https://img.shields.io/badge/demo-GitHub%20Pages-006ce4?style=flat-square&labelColor=0b1f4d" alt="Live demo on GitHub Pages"></a>
-  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-8%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="8 rule tests"></a>
+  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-13%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="13 rule tests"></a>
   <a href="#what-is-simulated"><img src="https://img.shields.io/badge/stack-React%20%2B%20Vite-febb02?style=flat-square&labelColor=0b1f4d" alt="React + Vite"></a>
   <img src="https://img.shields.io/badge/UCU-System%20Analysis%202026-8e4ec6?style=flat-square&labelColor=0b1f4d" alt="UCU System Analysis 2026">
 </p>
@@ -49,11 +49,11 @@ opens, the traveler resolves by choosing a new hotel, and support picks up only 
 
 | Step | Who | Do | You should see |
 |---|---|---|---|
-| 1 | Partner | *Report disruption* on reservation **4412 998**, type Overbooking, "I will relocate", propose **UCU INN** | Case **DC-104520**, status Awaiting relocation, deadline +2 h, traveler notified |
-| 2 | Traveler | Open the case, sort by distance or score, open *How is this list sorted?* | 10 options, UCU INN first with "Proposed by Hotel Lviv Center", all "No extra cost" |
-| 3 | Traveler | Pick a hotel and *Confirm* | "You're booked", booking reference, **resolution time vs the 4.5 h baseline**; partner told the price difference; SAP posting |
-| 4 | Exception | *Reset*, repeat 1 and 2, tick **Sell out next room**, then *Confirm* | "This option is no longer available", the list refreshes without that hotel, the reservation stays Confirmed; pick another and confirm |
-| 5 | Agent | Press **Clock +2 h**, open *Support agent* | Unsolved cases join the queue; DC-104519 turns **High** as check-in comes within 24 h; stale payment warning with *Request status update* |
+| 1 | Partner | *Report disruption* on reservation **4412 998** (opens a dialog), type Overbooking, "I will relocate", propose **UCU INN** | Case **DC-104520**, status Awaiting relocation, deadline +2 h, traveler notified (red entry in the log) |
+| 2 | Traveler | Open the case, sort by distance or score, open *How is this list sorted?* | Deadline countdown, "What happens next", 10 options, UCU INN first with "Proposed by Hotel Lviv Center", all "No extra cost" |
+| 3 | Traveler | Pick **Rynok Square Suites**, *Continue*, check the summary, *Confirm new hotel* | "You're booked", booking reference, **resolution time vs the 4.5 h baseline**; partner told the EUR 90 difference; SAP posting (green entries) |
+| 4 | Exception | *Reset*, repeat 1 and 2, tick **Sell out next room**, then confirm a hotel | "This option is no longer available", the list refreshes without that hotel, the reservation stays Confirmed; pick another and confirm |
+| 5 | Escalation | As partner, report **4412 851** with "I will relocate"; press **Clock +2 h**; open *Support agent* | DC-104521 escalates at the deadline and tops the queue as **High**; the agent picks *Relocated*, chooses a hotel, adds an internal note and resolves: the system books the room first. Stale payment warning with *Request status update* |
 
 <p align="center">
   <img src="assets/screen_partner.png" width="49%" alt="Partner Extranet after reporting the disruption">
@@ -98,13 +98,18 @@ All rules live in one file of pure functions, [`src/logic.js`](src/logic.js); th
 | BR-2 / BR-3: partner pays the price difference, traveler never pays more | `alternatives()`, `confirm()` |
 | BR-4: ranking by distance or review score only; hotels have no commission field at all | `alternatives()`, `src/data.js` |
 | BR-5: escalation keeps the partner's GDT obligation | `escalate()` |
+| US1 AC1/AC7: report only Confirmed reservations from today on, one open case per reservation | `canReport()`, `report()` |
+| US2 AC8: no suitable alternative → escalate to CS | `escalateDue()`, `confirm()` |
+| US2 AC10 / US3 AC6: cancel with full refund (traveler or agent): reservation Cancelled, refund started, partner told | `cancelWithRefund()`, `agentResolve()` |
+| US3 AC6.4: agent "Relocated" only with an eligible hotel and a confirmed booking (guardrail M-03) | `agentResolve()` |
+| US4 AC5: internal note on the case and in the timeline | `agentResolve()` |
 | US2 AC2: ≤ 5 km, ≥ original stars, review score ≥ original − 0.5, available | `ineligibleReason()` |
 | US3 AC3: High priority within 24 h of check-in, recalculated on every read | `priority()`, `queue()` |
 | US4 AC2.3: "Status may be outdated" after 30 min for Authorized / Refund pending | `stale()` |
 
 ```bash
 npm install
-npm test        # 8 tests with node:test, including the sold-out exception (R-01 / T-01)
+npm test        # 13 tests with node:test, including the sold-out exception (R-01; tests T-01, T-05)
 npm run dev     # http://localhost:5173
 npm run build   # static site in dist/
 ```
@@ -126,8 +131,9 @@ assets/              images for this README
 
 ## Out of scope for this prototype
 
-Payment failure and retry (US5), AI personalization (deferred to Release 2), real sign-in, persistence between page
-loads, the Mass disruption flag, and agent search by email. Project documents (requirements, risk register, test plan,
+Payment failure and retry (US5, so no "Payment received" outcome), AI personalization (deferred to Release 2), real sign-in,
+persistence between page loads, the Mass disruption flag, agent search (US4 AC1), "Payment status unavailable" (US4 AC3),
+the partner recording a relocation after reporting (US3 AC2, AC5), hotel photos, and date-based availability (one room count per hotel). Project documents (requirements, risk register, test plan,
 rollout plan) are in the team's shared Drive folder.
 
 ## Team
