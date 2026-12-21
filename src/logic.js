@@ -38,7 +38,7 @@ export function alternatives(s, caseId, sortBy = 'distance') {
     .map((h) => ({
       hotel: h,
       km: distanceKm(orig, h),
-      priceDiff: h.price * r.nights - r.price, // paid by the partner under GDT (BR-2), never by the traveler (BR-3)
+      priceDiff: priceDiffFor(r, h),
       proposed: h.id === c.proposedHotelId,
     }))
     .sort((a, b) => (sortBy === 'score' ? b.hotel.score - a.hotel.score || a.km - b.km : a.km - b.km))
@@ -102,7 +102,7 @@ export function report(s, resId, f, now) {
     id: `DC-${s.nextCase++}`, reservationId: resId, type: f.type, source: 'Partner',
     status: 'Awaiting relocation', createdAt: now, deadline: now + DEADLINE_H * H,
     relocation: f.relocation, proposedHotelId: f.relocation === 'will' ? f.proposedHotelId : null,
-    comment: f.comment || '', events: [],
+    affectedFrom: f.from, affectedTo: f.to, comment: f.comment || '', events: [],
   }
   s.cases.push(c)
   log(s, c, 'Partner', `Reported ${f.type}: "${f.relocation === 'will' ? 'I will relocate the guest' : 'I cannot relocate the guest'}"`, now)
@@ -117,7 +117,7 @@ export function escalate(s, c, now, why) {
   const r = res(s, c.reservationId)
   c.status = 'Escalated to CS'
   log(s, c, 'System', `Escalated to CS (${why})`, now)
-  send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Case ${c.id} was escalated to Booking.com support. Your GDT obligation stays (BR-5).`, now, 'warn')
+  send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Case ${c.id} was escalated to Booking.com support. You still cover the price difference for the new hotel; we will tell you the amount.`, now, 'warn')
   send(s, 'Email + app push', r.guest, 'Our support team is now handling your case.', now, 'warn')
 }
 
@@ -129,6 +129,18 @@ export function escalateDue(s, now) {
     else if (alternatives(s, c.id).length === 0) escalate(s, c, now, 'no suitable alternative')
   }
 }
+
+// US2 AC8: the traveler asks for help; an open case goes to the CS queue at once.
+export function requestSupport(s, caseId, now) {
+  const c = caseOf(s, caseId)
+  if (c.status !== 'Awaiting relocation') return false
+  log(s, c, 'Traveler', 'Asked for support', now)
+  escalate(s, c, now, 'traveler asked for support')
+  return true
+}
+
+// Price difference the partner covers if the guest moves to hotel h (BR-2); never negative, never paid by the guest (BR-3).
+export const priceDiffFor = (r, h) => Math.max(0, h.price * r.nights * r.rooms - r.price)
 
 // Simulated B2B Connectivity API: check availability and book in one atomic call (INT-04, decision C-06).
 export function checkAndBook(s, hotelId, rooms) {
@@ -146,20 +158,20 @@ export function checkAndBook(s, hotelId, rooms) {
 // "Relocated" is set only after a booking reference exists (guardrail M-03).
 function relocate(s, c, hotelId, now, actor) {
   const r = res(s, c.reservationId), orig = hotel(s, r.hotelId), h = hotel(s, hotelId)
-  const why = ineligibleReason(orig, h, r)
+  const why = now >= r.checkOut ? 'the stay is already over' : ineligibleReason(orig, h, r)
   const call = why && why !== 'no availability for these dates' ? { ok: false, why } : checkAndBook(s, hotelId, r.rooms)
   send(s, 'B2B Connectivity API', h.name, call.ok ? `Check-and-book OK, booking ${call.ref}` : `Check-and-book FAILED: ${call.why || 'no room left'}`, now, call.ok ? 'ok' : 'bad')
   if (!call.ok) {
     log(s, c, 'System', `${h.name} no longer available at confirmation; list refreshed`, now)
     return false
   }
-  const priceDiff = Math.max(0, h.price * r.nights * r.rooms - r.price) // BR-2 partner pays, BR-3 traveler never pays more
+  const priceDiff = priceDiffFor(r, h)
   Object.assign(c, { status: 'Resolved', outcome: 'Relocated', resolvedAt: now, newHotelId: hotelId, bookingRef: call.ref, priceDiff })
   r.status = 'Relocated'
   log(s, c, actor, `Relocated to ${h.name}; new booking ${call.ref} at no extra cost`, now)
   send(s, 'Email + app push', r.guest, `You're booked at ${h.name} (${call.ref}). Same dates, no extra cost.`, now, 'ok')
-  send(s, 'Extranet + email', orig.name, `Guest relocated to ${h.name}. Price difference to cover under GDT: EUR ${priceDiff}.`, now)
-  send(s, 'SAP ERP', 'Finance', `Cost allocation posted: ${orig.name} owes EUR ${priceDiff} for ${c.id}`, now)
+  send(s, 'Extranet + email', orig.name, `Guest relocated to ${h.name}. Price difference to cover under GDT: EUR ${priceDiff}.`, now, 'ok')
+  send(s, 'SAP ERP', 'Finance', `Cost allocation posted: ${orig.name} owes EUR ${priceDiff} for ${c.id}`, now, 'ok')
   log(s, c, 'System', `Partner notified of price difference EUR ${priceDiff} (BR-2); cost posted to SAP`, now)
   return true
 }
@@ -216,6 +228,8 @@ export function refreshPayment(s, resId, now) {
   const r = res(s, resId)
   if (r.payment.status === 'Authorized') r.payment.status = 'Captured'
   r.payment.updatedAt = now
+  const c = openCaseFor(s, resId)
+  if (c) log(s, c, 'Agent', `Requested payment status: ${r.payment.status}`, now) // US4: every case event in the timeline
   send(s, 'Payments', 'CS agent', `Status for ${resId}: ${r.payment.status}`, now)
 }
 

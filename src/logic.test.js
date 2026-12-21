@@ -148,3 +148,21 @@ test('US2 AC8: a case with no suitable alternative escalates', () => {
   L.escalateDue(s, START)
   assert.equal(L.caseOf(s, id).status, 'Escalated to CS')
 })
+
+test('US1 AC2 / US2 AC8: case keeps affected dates; traveler can ask for support', () => {
+  const s = seed()
+  const id = L.report(s, '4412 998', { ...form, from: '2026-10-13', to: '2026-10-14' }, START)
+  const c = L.caseOf(s, id)
+  assert.equal(c.affectedFrom, '2026-10-13')
+  assert.equal(c.affectedTo, '2026-10-14')
+  assert.ok(L.requestSupport(s, id, START))
+  assert.equal(c.status, 'Escalated to CS')
+  assert.equal(L.requestSupport(s, id, START), false, 'only once, from Awaiting relocation')
+  assert.equal(L.priceDiffFor(s.reservations[0], s.hotels.find((h) => h.id === 'h-ucu')), 0, 'cheaper hotel: partner pays nothing, guest pays nothing')
+})
+
+test('No relocation once the stay is over', () => {
+  const s = seed()
+  const id = L.report(s, '4412 998', form, START)
+  assert.equal(L.confirm(s, id, 'h-rynok', s.reservations[0].checkOut).ok, false)
+})
