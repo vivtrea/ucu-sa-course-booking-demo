@@ -91,3 +91,60 @@ test('US4: stale payment warning after 30 min for Authorized', () => {
   L.refreshPayment(s, '4412 731', START)
   assert.ok(!L.stale(p, START))
 })
+
+test('US2: confirm works for any eligible hotel, also outside the distance top 10 (score sort)', () => {
+  const s = seed()
+  const id = L.report(s, '4412 998', form, START)
+  assert.ok(L.alternatives(s, id, 'score').some((o) => o.hotel.id === 'h-sykhiv'))
+  assert.ok(L.confirm(s, id, 'h-sykhiv', START).ok)
+})
+
+test('Guards: no confirm on a resolved case, no report on a non-Confirmed reservation', () => {
+  const s = seed()
+  const id = L.report(s, '4412 998', form, START)
+  L.cancelWithRefund(s, id, START)
+  assert.equal(L.confirm(s, id, 'h-rynok', START).ok, false)
+  assert.equal(L.caseOf(s, id).outcome, 'Cancelled with refund')
+  assert.equal(L.report(s, '4412 802', form, START), null)
+})
+
+test('US3 AC6: agent "Cancelled with refund" cancels, starts refund, tells partner, clears stale warning', () => {
+  const s = seed()
+  const r = s.reservations.find((x) => x.id === '4412 731')
+  assert.ok(L.agentResolve(s, 'DC-104519', 'Cancelled with refund', START, { note: 'Guest prefers refund' }))
+  assert.equal(r.status, 'Cancelled')
+  assert.equal(r.payment.status, 'Refund pending')
+  assert.ok(!L.stale(r.payment, START))
+  assert.ok(s.messages.some((m) => m.channel === 'Payments' && /Refund of EUR 200/.test(m.text)))
+  assert.ok(s.messages.some((m) => m.channel === 'Extranet + email' && /cancelled/.test(m.text)))
+  const c = L.caseOf(s, 'DC-104519')
+  assert.equal(c.note, 'Guest prefers refund')
+  assert.ok(c.events.some((e) => e.text === 'Agent note: Guest prefers refund'))
+  assert.equal(L.agentResolve(s, 'DC-104519', 'Payment received', START), false, 'US5 outcome not offered')
+})
+
+test('US3 AC6.4: agent "Relocated" needs an eligible hotel and a booking; failed booking keeps the case open (M-03)', () => {
+  const s = seed()
+  const r = s.reservations.find((x) => x.id === '4412 731')
+  assert.equal(L.agentResolve(s, 'DC-104519', 'Relocated', START), false, 'hotel required')
+  assert.equal(L.agentResolve(s, 'DC-104519', 'Relocated', START, { hotelId: 'h-forest' }), false, 'ineligible hotel')
+  s.sellOutNext = true
+  const pick = L.alternatives(s, 'DC-104519')[0].hotel.id
+  assert.equal(L.agentResolve(s, 'DC-104519', 'Relocated', START, { hotelId: pick }), false)
+  assert.equal(L.caseOf(s, 'DC-104519').status, 'Escalated to CS')
+  assert.equal(r.status, 'Confirmed')
+  const next = L.alternatives(s, 'DC-104519')[0].hotel.id
+  assert.ok(L.agentResolve(s, 'DC-104519', 'Relocated', START, { hotelId: next }))
+  const c = L.caseOf(s, 'DC-104519')
+  assert.match(c.bookingRef, /^BK-/)
+  assert.equal(r.status, 'Relocated')
+  assert.ok(s.messages.some((m) => m.channel === 'SAP ERP'))
+})
+
+test('US2 AC8: a case with no suitable alternative escalates', () => {
+  const s = seed()
+  const id = L.report(s, '4412 998', form, START)
+  for (const h of s.hotels) h.roomsLeft = 0
+  L.escalateDue(s, START)
+  assert.equal(L.caseOf(s, id).status, 'Escalated to CS')
+})

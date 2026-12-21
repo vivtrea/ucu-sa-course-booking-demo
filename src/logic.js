@@ -60,8 +60,8 @@ export function queue(s, now) {
 
 // US1 AC1: button only for Confirmed reservations with check-in today or later.
 export function canReport(r, now) {
-  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
-  const checkInDay = new Date(r.checkIn).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' })
+  const checkInDay = new Date(r.checkIn).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' })
   return r.status === 'Confirmed' && checkInDay >= today
 }
 
@@ -83,19 +83,21 @@ export function validateReport(s, r, f) {
   if ((f.comment || '').length > 1000) e.comment = 'Comment must be 1000 characters or fewer'
   return e
 }
-const dayStart = (ms) => Date.parse(new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }))
+const dayStart = (ms) => Date.parse(new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' }))
 
 function log(s, c, actor, text, now) {
   c.events.push({ at: now, actor, text })
 }
-function send(s, channel, to, text, now) {
-  s.messages.unshift({ at: now, channel, to, text })
+// tone colours the integrations log: ok = resolved, bad = affected or failed, warn = escalated
+function send(s, channel, to, text, now, tone) {
+  s.messages.unshift({ at: now, channel, to, text, tone })
 }
 
-// US1 AC4-AC7
+// US1 AC4-AC7. Returns the case id, or null if the reservation cannot be reported.
 export function report(s, resId, f, now) {
   const r = res(s, resId)
   if (openCaseFor(s, resId)) return openCaseFor(s, resId).id // AC7: no duplicate case
+  if (!canReport(r, now)) return null // AC1
   const c = {
     id: `DC-${s.nextCase++}`, reservationId: resId, type: f.type, source: 'Partner',
     status: 'Awaiting relocation', createdAt: now, deadline: now + DEADLINE_H * H,
@@ -104,7 +106,7 @@ export function report(s, resId, f, now) {
   }
   s.cases.push(c)
   log(s, c, 'Partner', `Reported ${f.type}: "${f.relocation === 'will' ? 'I will relocate the guest' : 'I cannot relocate the guest'}"`, now)
-  send(s, 'Email + app push', r.guest, `Your booking at ${hotel(s, r.hotelId).name} is affected (${c.id}). Choose a new place to stay at no extra cost.`, now)
+  send(s, 'Email + app push', r.guest, `Your booking at ${hotel(s, r.hotelId).name} is affected (${c.id}). Choose a new place to stay at no extra cost.`, now, 'bad')
   log(s, c, 'System', 'Traveler notified by email + app push', now)
   const soon = r.checkIn - now < DEADLINE_H * H
   if (f.relocation === 'cannot' || soon) escalate(s, c, now, soon ? 'check-in is less than 2 h away' : 'partner cannot relocate')
@@ -115,13 +117,17 @@ export function escalate(s, c, now, why) {
   const r = res(s, c.reservationId)
   c.status = 'Escalated to CS'
   log(s, c, 'System', `Escalated to CS (${why})`, now)
-  send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Case ${c.id} was escalated to Booking.com support. Your GDT obligation stays (BR-5).`, now)
-  send(s, 'Email + app push', r.guest, 'Our support team is now handling your case.', now)
+  send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Case ${c.id} was escalated to Booking.com support. Your GDT obligation stays (BR-5).`, now, 'warn')
+  send(s, 'Email + app push', r.guest, 'Our support team is now handling your case.', now, 'warn')
 }
 
-// US3 AC1-AC2: escalate open cases whose 2 h deadline has passed.
+// US3 AC1-AC2: escalate open cases whose 2 h deadline has passed; US2 AC8: or that have no alternative at all.
 export function escalateDue(s, now) {
-  for (const c of s.cases) if (c.status === 'Awaiting relocation' && now >= c.deadline) escalate(s, c, now, '2 h deadline passed')
+  for (const c of s.cases) {
+    if (c.status !== 'Awaiting relocation') continue
+    if (now >= c.deadline) escalate(s, c, now, '2 h deadline passed')
+    else if (alternatives(s, c.id).length === 0) escalate(s, c, now, 'no suitable alternative')
+  }
 }
 
 // Simulated B2B Connectivity API: check availability and book in one atomic call (INT-04, decision C-06).
@@ -136,51 +142,73 @@ export function checkAndBook(s, hotelId, rooms) {
   return { ok: true, ref: `BK-${s.nextBooking++}` }
 }
 
-// US2 AC6-AC8. Returns { ok } so the UI can show "no longer available" and refresh.
-export function confirm(s, caseId, hotelId, now) {
-  const c = caseOf(s, caseId), r = res(s, c.reservationId), orig = hotel(s, r.hotelId), h = hotel(s, hotelId)
-  const opt = alternatives(s, caseId).find((o) => o.hotel.id === hotelId)
-  const call = opt ? checkAndBook(s, hotelId, r.rooms) : { ok: false }
-  send(s, 'B2B Connectivity API', h.name, call.ok ? `Check-and-book OK, booking ${call.ref}` : 'Check-and-book FAILED: no room left', now)
+// Shared by traveler (US2 AC6) and agent (US3 AC6.4): book atomically, then Relocated, partner notice, SAP posting.
+// "Relocated" is set only after a booking reference exists (guardrail M-03).
+function relocate(s, c, hotelId, now, actor) {
+  const r = res(s, c.reservationId), orig = hotel(s, r.hotelId), h = hotel(s, hotelId)
+  const why = ineligibleReason(orig, h, r)
+  const call = why && why !== 'no availability for these dates' ? { ok: false, why } : checkAndBook(s, hotelId, r.rooms)
+  send(s, 'B2B Connectivity API', h.name, call.ok ? `Check-and-book OK, booking ${call.ref}` : `Check-and-book FAILED: ${call.why || 'no room left'}`, now, call.ok ? 'ok' : 'bad')
   if (!call.ok) {
     log(s, c, 'System', `${h.name} no longer available at confirmation; list refreshed`, now)
-    if (alternatives(s, caseId).length === 0 && c.status !== 'Escalated to CS') escalate(s, c, now, 'no suitable alternative left')
+    return false
+  }
+  const priceDiff = Math.max(0, h.price * r.nights * r.rooms - r.price) // BR-2 partner pays, BR-3 traveler never pays more
+  Object.assign(c, { status: 'Resolved', outcome: 'Relocated', resolvedAt: now, newHotelId: hotelId, bookingRef: call.ref, priceDiff })
+  r.status = 'Relocated'
+  log(s, c, actor, `Relocated to ${h.name}; new booking ${call.ref} at no extra cost`, now)
+  send(s, 'Email + app push', r.guest, `You're booked at ${h.name} (${call.ref}). Same dates, no extra cost.`, now, 'ok')
+  send(s, 'Extranet + email', orig.name, `Guest relocated to ${h.name}. Price difference to cover under GDT: EUR ${priceDiff}.`, now)
+  send(s, 'SAP ERP', 'Finance', `Cost allocation posted: ${orig.name} owes EUR ${priceDiff} for ${c.id}`, now)
+  log(s, c, 'System', `Partner notified of price difference EUR ${priceDiff} (BR-2); cost posted to SAP`, now)
+  return true
+}
+
+// Shared by traveler (US2 AC10) and agent (US3 AC6): cancel, start the refund, tell the partner.
+function cancel(s, c, now, actor) {
+  const r = res(s, c.reservationId)
+  Object.assign(c, { status: 'Resolved', outcome: 'Cancelled with refund', resolvedAt: now })
+  r.status = 'Cancelled'
+  r.payment = { ...r.payment, status: 'Refund pending', updatedAt: now }
+  log(s, c, actor, 'Cancelled with full refund', now)
+  send(s, 'Payments', r.guest, `Refund of EUR ${r.price} started`, now, 'ok')
+  send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Reservation ${r.id} cancelled with full refund; case ${c.id} closed.`, now)
+}
+
+// US2 AC6-AC8. Returns { ok } so the UI can show "no longer available" and refresh.
+export function confirm(s, caseId, hotelId, now) {
+  const c = caseOf(s, caseId), r = res(s, c.reservationId)
+  if (c.status === 'Resolved') return { ok: false }
+  const wasEscalated = c.status === 'Escalated to CS'
+  if (!relocate(s, c, hotelId, now, 'Traveler')) {
+    if (alternatives(s, caseId).length === 0 && !wasEscalated) escalate(s, c, now, 'no suitable alternative left')
     return { ok: false }
   }
-  const wasEscalated = c.status === 'Escalated to CS'
-  Object.assign(c, { status: 'Resolved', outcome: 'Relocated', resolvedAt: now, newHotelId: hotelId, bookingRef: call.ref, priceDiff: Math.max(0, opt.priceDiff) })
-  r.status = 'Relocated'
-  log(s, c, 'Traveler', `Chose ${h.name}; new booking ${call.ref} at no extra cost`, now)
-  send(s, 'Email + app push', r.guest, `You're booked at ${h.name} (${call.ref}). Same dates, no extra cost.`, now)
-  send(s, 'Extranet + email', orig.name, `Guest relocated to ${h.name}. Price difference to cover under GDT: EUR ${c.priceDiff}.`, now)
-  send(s, 'SAP ERP', 'Finance', `Cost allocation posted: ${orig.name} owes EUR ${c.priceDiff} for ${c.id}`, now)
-  log(s, c, 'System', `Partner notified of price difference EUR ${c.priceDiff} (BR-2); cost posted to SAP`, now)
-  if (wasEscalated) send(s, 'CS tool', 'Assigned agent', `Traveler resolved ${c.id} themselves`, now)
+  if (wasEscalated) send(s, 'CS tool', 'Assigned agent', `Traveler resolved ${c.id} themselves`, now, 'ok')
   return { ok: true }
 }
 
 // US2 AC10
 export function cancelWithRefund(s, caseId, now) {
-  const c = caseOf(s, caseId), r = res(s, c.reservationId)
-  Object.assign(c, { status: 'Resolved', outcome: 'Cancelled with refund', resolvedAt: now })
-  r.status = 'Cancelled'
-  r.payment = { ...r.payment, status: 'Refund pending', updatedAt: now }
-  log(s, c, 'Traveler', 'Cancelled with full refund', now)
-  send(s, 'Payments', r.guest, `Refund of EUR ${r.price} started`, now)
+  const c = caseOf(s, caseId)
+  if (c.status !== 'Resolved') cancel(s, c, now, 'Traveler')
 }
 
-// US3 AC6: agent must pick an outcome; the action itself happens in existing CS tools.
-export function agentResolve(s, caseId, outcome, now) {
-  if (!outcome) return false
+export const AGENT_OUTCOMES = ['Relocated', 'Cancelled with refund'] // "Payment received" belongs to US5, out of scope
+
+// US3 AC6 + US4 AC5. Outcome required; "Relocated" needs an eligible hotel and a successful booking.
+export function agentResolve(s, caseId, outcome, now, { hotelId, note } = {}) {
   const c = caseOf(s, caseId), r = res(s, c.reservationId)
-  Object.assign(c, { status: 'Resolved', outcome, resolvedAt: now })
-  if (outcome === 'Relocated') {
-    r.status = 'Relocated'
-    send(s, 'Extranet + email', hotel(s, r.hotelId).name, `Case ${c.id} resolved by support: guest relocated. Price difference applies under GDT (BR-2, BR-5).`, now)
+  if (c.status !== 'Escalated to CS' || !AGENT_OUTCOMES.includes(outcome)) return false
+  if ((note || '').length > 2000) return false
+  if (outcome === 'Relocated' && (!hotelId || ineligibleReason(hotel(s, r.hotelId), hotel(s, hotelId), r))) return false
+  const ok = outcome === 'Relocated' ? relocate(s, c, hotelId, now, 'Agent') : (cancel(s, c, now, 'Agent'), true)
+  if (ok) {
+    if (note) { c.note = note; log(s, c, 'Agent', `Agent note: ${note}`, now) }
+    log(s, c, 'Agent', `Resolved with outcome "${outcome}"`, now)
+    send(s, 'Email + app push', r.guest, `Your case ${c.id} is resolved: ${outcome}.`, now, 'ok')
   }
-  log(s, c, 'Agent', `Resolved with outcome "${outcome}"`, now)
-  send(s, 'Email + app push', r.guest, `Your case ${c.id} is resolved: ${outcome}.`, now)
-  return true
+  return ok
 }
 
 // US4 AC2.4: on-demand status query to Payments (simulated: returns the settled status).
