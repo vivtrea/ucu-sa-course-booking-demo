@@ -117,3 +117,65 @@ th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); }
 .note { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
 .note textarea { padding: 7px; border: 1px solid var(--line); border-radius: 6px; font-weight: 400; }
 .resolve .actions { align-items: center; justify-content: space-between; }
+
+/* ---------- Motion: hover, press, entrances. Off for users who ask for reduced motion. ---------- */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --shadow: 0 6px 18px rgba(11, 31, 77, .12); }
+button, .opts label, .qitem, .rolecard, .card, .tabs button, select, input, textarea {
+  transition: background-color .18s var(--ease), border-color .18s var(--ease), box-shadow .18s var(--ease),
+    transform .18s var(--ease), color .18s var(--ease), opacity .18s var(--ease);
+}
+button:not(:disabled):hover { transform: translateY(-1px); box-shadow: var(--shadow); }
+button:not(:disabled):active { transform: translateY(0) scale(.98); box-shadow: none; }
+.primary:not(:disabled):hover { background: #0057b8; border-color: #0057b8; }
+.link:hover, .brand:hover, .tabs button:hover { box-shadow: none; }
+.tabs button:not(.on):hover { background: rgba(255, 255, 255, .14); }
+.sim button:hover { background: rgba(255, 255, 255, .25); }
+select:hover, input:hover, textarea:hover { border-color: var(--blue); }
+
+.rolecard:hover { border-color: var(--blue); }
+.rolecard span:last-child { transition: transform .2s var(--ease); }
+.rolecard:hover span:last-child { transform: translateX(4px); color: var(--blue); }
+.rolecard:hover .num { background: var(--blue); color: #fff; }
+.num { transition: background-color .2s var(--ease), color .2s var(--ease); }
+
+.opts label:hover { border-color: var(--blue); transform: translateY(-1px); box-shadow: var(--shadow); }
+.opts label.sel { animation: pick .25s var(--ease); }
+.qitem:hover { border-color: var(--blue); }
+.caseview .card:hover, .landing .card:hover { box-shadow: var(--shadow); }
+tbody tr { transition: background-color .15s; }
+tbody tr:hover { background: #f3f7fe; }
+
+/* entrances: each view, card and log entry animates once when it appears */
+main > *, .phone > *, .caseview > * { animation: rise .35s var(--ease) both; }
+.caseview > *:nth-child(2) { animation-delay: .04s; }
+.caseview > *:nth-child(3) { animation-delay: .08s; }
+.caseview > *:nth-child(4) { animation-delay: .12s; }
+.opts li { animation: rise .3s var(--ease) both; }
+.opts li:nth-child(n+2) { animation-delay: .03s; } .opts li:nth-child(n+4) { animation-delay: .06s; }
+.opts li:nth-child(n+6) { animation-delay: .09s; } .opts li:nth-child(n+8) { animation-delay: .12s; }
+.log li { animation: slidein .35s var(--ease) both; }
+.ok, .summary, .confirm-cancel { animation: rise .3s var(--ease) both; }
+.err { animation: shake .4s var(--ease) both; }
+.done .big { animation: pop .45s var(--ease) both; }
+.kpi { animation: rise .45s .15s var(--ease) both; }
+.kpi b { display: inline-block; animation: pop .5s .3s var(--ease) both; }
+.prio.High { animation: pulse 1.6s ease-in-out 2; }
+.hero h1, .hero p { animation: rise .5s var(--ease) both; }
+.hero p { animation-delay: .08s; }
+
+/* modal */
+.modal[open] { animation: zoom .25s var(--ease); }
+.modal[open]::backdrop { animation: fade .25s ease; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes slidein { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.85); } 70% { transform: scale(1.04); } 100% { opacity: 1; transform: none; } }
+@keyframes pick { 50% { transform: scale(1.015); } }
+@keyframes shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+@keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(196, 22, 28, .18); } }
+@keyframes zoom { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, .modal[open]::backdrop { animation: none !important; transition: none !important; }
+}
