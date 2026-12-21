@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://vivtrea.github.io/ucu-sa-course-booking-demo/"><img src="https://img.shields.io/badge/demo-GitHub%20Pages-006ce4?style=flat-square&labelColor=0b1f4d" alt="Live demo on GitHub Pages"></a>
-  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-13%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="13 rule tests"></a>
+  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-15%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="15 rule tests"></a>
   <a href="#what-is-simulated"><img src="https://img.shields.io/badge/stack-React%20%2B%20Vite-febb02?style=flat-square&labelColor=0b1f4d" alt="React + Vite"></a>
   <img src="https://img.shields.io/badge/UCU-System%20Analysis%202026-8e4ec6?style=flat-square&labelColor=0b1f4d" alt="UCU System Analysis 2026">
 </p>
@@ -49,11 +49,14 @@ opens, the traveler resolves by choosing a new hotel, and support picks up only 
 
 | Step | Who | Do | You should see |
 |---|---|---|---|
-| 1 | Partner | *Report disruption* on reservation **4412 998** (opens a dialog), type Overbooking, "I will relocate", propose **UCU INN** | Case **DC-104520**, status Awaiting relocation, deadline +2 h, traveler notified (red entry in the log) |
-| 2 | Traveler | Open the case, sort by distance or score, open *How is this list sorted?* | Deadline countdown, "What happens next", 10 options, UCU INN first with "Proposed by Hotel Lviv Center", all "No extra cost" |
-| 3 | Traveler | Pick **Rynok Square Suites**, *Continue*, check the summary, *Confirm new hotel* | "You're booked", booking reference, **resolution time vs the 4.5 h baseline**; partner told the EUR 90 difference; SAP posting (green entries) |
-| 4 | Exception | *Reset*, repeat 1 and 2, tick **Sell out next room**, then confirm a hotel | "This option is no longer available", the list refreshes without that hotel, the reservation stays Confirmed; pick another and confirm |
-| 5 | Escalation | As partner, report **4412 851** with "I will relocate"; press **Clock +2 h**; open *Support agent* | DC-104521 escalates at the deadline and tops the queue as **High**; the agent picks *Relocated*, chooses a hotel, adds an internal note and resolves: the system books the room first. Stale payment warning with *Request status update* |
+| 1 | Partner | *Report disruption* on **4412 998** (dialog): Overbooking, "I will relocate", propose **UCU INN** (the list shows what you would cover per hotel) | Case **DC-104520**, Awaiting relocation, deadline +2 h; red log entry "Your booking … is affected" |
+| 2 | Traveler | Point at the countdown, *Contact support*, the "Suggested by Hotel Lviv Center" block, then open *How is this list sorted?* | Action needed badge; UCU INN shown separately; up to 9 more options sorted by distance or score, all "No extra cost" |
+| 3 | Traveler | Pick **Rynok Square Suites** (visible without scrolling), *Continue with …* (sticky bar), check the summary, *Confirm new hotel* | "You're booked", booking reference, **resolution time vs the 4.5 h baseline**; green log entries: booking OK, partner told EUR 90, SAP posting |
+| 4 | Exception | *Reset*, repeat step 1, tick **Sell out next room**, pick **Leopolis Grand**, *Continue*, *Confirm new hotel* | "Leopolis Grand was just booked by someone else…", list refreshed without it, red "Check-and-book FAILED", badge still Action needed; pick Rynok and confirm |
+| 5 | Escalation | As partner, report **4412 851** with "I will relocate" and **UCU INN**; press **Clock +2 h**; open *Support agent* | DC-104521 escalates at the deadline and tops the queue as **High**; Case view shows the partner proposal and stale payment warning; choose *Relocated* (★ partner proposal), add a note, *Relocate to …* |
+
+Short on time? Do step 4 inside step 3 (tick *Sell out next room* before the first confirm, then recover with Rynok), and in step 5
+choose "I cannot relocate" so the case escalates at once without the clock.
 
 <p align="center">
   <img src="assets/screen_partner.png" width="49%" alt="Partner Extranet after reporting the disruption">
@@ -85,6 +88,11 @@ Baselines come from the discovery workshop (team role-play with sponsors) and ar
 | Existing CS tools for rebooking and refunds (US3 AC6.2) | Two buttons in the Case view: book through the simulated B2B API, or start the refund. "Relocated" still needs a booking reference (M-03) |
 | Sign-in and roles | Role tabs; no accounts |
 
+**What "I will relocate" means here.** The partner commits to cover the price difference and proposes an eligible hotel, which the
+traveler sees first; the 2 h window is the traveler's time to choose. "I cannot relocate" sends the case to support at once.
+A partner-side booking action (US3 AC2, AC5) is not in this prototype. The partner sees the cost per hotel before proposing,
+and is notified of the final amount before it is posted to SAP (a simplification of the partner cost confirmation in the BPMN and INT-09).
+
 **Main trade-off.** The B2B API has no temporary room hold, so we book in one atomic call at confirmation instead of
 holding the room while the traveler decides. The cost is the exception shown in step 4. If the CTO cannot confirm
 atomicity, the pilot runs in assisted mode: an agent confirms the room before the traveler is told "Relocated".
@@ -99,8 +107,9 @@ All rules live in one file of pure functions, [`src/logic.js`](src/logic.js); th
 | BR-2 / BR-3: partner pays the price difference, traveler never pays more | `alternatives()`, `confirm()` |
 | BR-4: ranking by distance or review score only; hotels have no commission field at all | `alternatives()`, `src/data.js` |
 | BR-5: escalation keeps the partner's GDT obligation | `escalate()` |
-| US1 AC1/AC7: report only Confirmed reservations from today on, one open case per reservation | `canReport()`, `report()` |
-| US2 AC8: no suitable alternative → escalate to CS | `escalateDue()`, `confirm()` |
+| US1 AC1/AC7: report only Confirmed reservations from today on, one open case per reservation; affected dates kept on the case | `canReport()`, `report()` |
+| No relocation once the stay is over | `relocate()` |
+| US2 AC8: no suitable alternative, or the traveler presses *Contact support* → escalate to CS | `escalateDue()`, `confirm()`, `requestSupport()` |
 | US2 AC10 / US3 AC6: cancel with full refund (traveler or agent): reservation Cancelled, refund started, partner told | `cancelWithRefund()`, `agentResolve()` |
 | US3 AC6.4: agent "Relocated" only with an eligible hotel and a confirmed booking (guardrail M-03) | `agentResolve()` |
 | US4 AC5: internal note on the case and in the timeline (captured when the agent resolves the case) | `agentResolve()` |
@@ -108,9 +117,13 @@ All rules live in one file of pure functions, [`src/logic.js`](src/logic.js); th
 | US3 AC3: High priority within 24 h of check-in, recalculated on every read | `priority()`, `queue()` |
 | US4 AC2.3: "Status may be outdated" after 30 min for Authorized / Refund pending | `stale()` |
 
+The Module 2 proof of concept had 16 tests on BR-1…BR-4; this prototype replaces it, and its 15 tests cover US1–US4,
+BR-1…BR-5 and the R-01 exception. The team's documented test cases (file 20b) were run against it: 32 of 38 pass,
+the rest are partial or out of scope (photos, Contact support wording, connection-loss handling).
+
 ```bash
 npm install
-npm test        # 13 tests with node:test, including the sold-out exception (R-01; tests T-01, T-05)
+npm test        # 15 tests with node:test, including the sold-out exception (R-01; tests T-01, T-05)
 npm run dev     # http://localhost:5173
 npm run build   # static site in dist/
 ```
@@ -134,8 +147,7 @@ assets/              images for this README
 
 Payment failure and retry (US5, so no "Payment received" outcome), AI personalization (deferred to Release 2), real sign-in,
 persistence between page loads, the Mass disruption flag, agent search (US4 AC1), "Payment status unavailable" (US4 AC3),
-the partner recording a relocation after reporting (US3 AC2, AC5), a Contact support button (support is notified automatically
-when no alternative fits), agent relocation outside the eligibility criteria, notes outside case resolution, hotel photos,
+the partner recording a relocation after reporting (US3 AC2, AC5), agent relocation outside the eligibility criteria, notes outside case resolution, hotel photos,
 and date-based availability (one room count per hotel). Project documents (requirements, risk register, test plan,
 rollout plan) are in the team's shared Drive folder.
 
