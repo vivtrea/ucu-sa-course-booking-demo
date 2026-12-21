@@ -166,3 +166,9 @@ test('No relocation once the stay is over', () => {
   const id = L.report(s, '4412 998', form, START)
   assert.equal(L.confirm(s, id, 'h-rynok', s.reservations[0].checkOut).ok, false)
 })
+
+test('BR-2: price difference counts rooms, never negative', () => {
+  const h = { price: 150 }
+  assert.equal(L.priceDiffFor({ nights: 3, rooms: 2, price: 720 }, h), 2 * 3 * 150 - 720)
+  assert.equal(L.priceDiffFor({ nights: 3, rooms: 1, price: 360 }, { price: 100 }), 0)
+})

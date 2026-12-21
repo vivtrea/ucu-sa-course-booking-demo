@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://vivtrea.github.io/ucu-sa-course-booking-demo/"><img src="https://img.shields.io/badge/demo-GitHub%20Pages-006ce4?style=flat-square&labelColor=0b1f4d" alt="Live demo on GitHub Pages"></a>
-  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-15%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="15 rule tests"></a>
+  <a href="#business-rules-and-tests"><img src="https://img.shields.io/badge/tests-16%20rule%20tests-0f7b3e?style=flat-square&labelColor=0b1f4d" alt="16 rule tests"></a>
   <a href="#what-is-simulated"><img src="https://img.shields.io/badge/stack-React%20%2B%20Vite-febb02?style=flat-square&labelColor=0b1f4d" alt="React + Vite"></a>
   <img src="https://img.shields.io/badge/UCU-System%20Analysis%202026-8e4ec6?style=flat-square&labelColor=0b1f4d" alt="UCU System Analysis 2026">
 </p>
@@ -41,6 +41,9 @@ opens, the traveler resolves by choosing a new hotel, and support picks up only 
       <b>Sell out next room</b> makes the next booking call fail, and <b>Reset</b> restores the sample data.
       <br><br>
       Everything runs in the browser with invented data. Nothing is sent anywhere.
+      <br><br>
+      <b>Before presenting, press Reset (or reload the page).</b> The simulated clock runs in real time,
+      so a tab left open for 2 hours reaches the relocation deadline and step 5 escalates at once.
     </td>
   </tr>
 </table>
@@ -117,13 +120,13 @@ All rules live in one file of pure functions, [`src/logic.js`](src/logic.js); th
 | US3 AC3: High priority within 24 h of check-in, recalculated on every read | `priority()`, `queue()` |
 | US4 AC2.3: "Status may be outdated" after 30 min for Authorized / Refund pending | `stale()` |
 
-The Module 2 proof of concept had 16 tests on BR-1…BR-4; this prototype replaces it, and its 15 tests cover US1–US4,
+The Module 2 proof of concept had 16 tests on BR-1…BR-4; this prototype replaces it, and its 16 tests cover US1–US4,
 BR-1…BR-5 and the R-01 exception. The team's documented test cases (file 20b) were run against it: 32 of 38 pass,
 the rest are partial or out of scope (photos, Contact support wording, connection-loss handling).
 
 ```bash
 npm install
-npm test        # 15 tests with node:test, including the sold-out exception (R-01; tests T-01, T-05)
+npm test        # 16 tests with node:test, including the sold-out exception (R-01; tests T-01, T-05)
 npm run dev     # http://localhost:5173
 npm run build   # static site in dist/
 ```

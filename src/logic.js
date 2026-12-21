@@ -60,8 +60,8 @@ export function queue(s, now) {
 
 // US1 AC1: button only for Confirmed reservations with check-in today or later.
 export function canReport(r, now) {
-  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' })
-  const checkInDay = new Date(r.checkIn).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' })
+  const today = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
+  const checkInDay = new Date(r.checkIn).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' })
   return r.status === 'Confirmed' && checkInDay >= today
 }
 
@@ -83,7 +83,7 @@ export function validateReport(s, r, f) {
   if ((f.comment || '').length > 1000) e.comment = 'Comment must be 1000 characters or fewer'
   return e
 }
-const dayStart = (ms) => Date.parse(new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kiev' }))
+const dayStart = (ms) => Date.parse(new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Kyiv' }))
 
 function log(s, c, actor, text, now) {
   c.events.push({ at: now, actor, text })

@@ -215,3 +215,12 @@ main > *, .phone > *, .caseview > * { animation: rise .35s var(--ease) both; }
 .badge { font-size: 13px; }
 .tag { font-size: 12px; }
 .nowrap { white-space: nowrap; }
+
+/* landing KPI strip and disclaimer footer */
+.kpis { list-style: none; padding: 0; margin: 20px 0 6px; display: flex; gap: 12px; flex-wrap: wrap; }
+.kpis li { background: rgba(255,255,255,.1); border-left: 4px solid var(--yellow); border-radius: 8px; padding: 10px 14px; display: grid; min-width: 180px; }
+.kpis b { font-size: 22px; }
+.kpis span { color: #cfe3ff; font-size: 13px; }
+.kpinote { color: #cfe3ff; }
+.foot { text-align: center; color: var(--muted); font-size: 13px; padding: 24px 16px 32px; }
+.foot a { color: var(--blue); }
