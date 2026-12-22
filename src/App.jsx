@@ -413,8 +413,7 @@ function CaseView({ s, c, now, dispatch }) {
       <div className="card"><h4>Case</h4>
         {c.id} · {c.type} · <b>{c.status}</b>{c.outcome && ` (${c.outcome})`}<br />
         Priority {L.priority(r, now)} · relocation deadline {c.relocation === 'cannot' ? 'n/a (partner could not relocate)' : fmt(c.deadline)}
-        {c.proposedHotelId && <><br /><small>Partner proposed: <b>{hotelOf(s, c.proposedHotelId).name}</b></small></>}
-        {c.affectedFrom && <><br /><small>Affected dates: {c.affectedFrom} – {c.affectedTo}</small></>}
+        {c.proposedHotelId && <><br /><small>Partner proposed: <b>{hotelOf(s, c.proposedHotelId).name}</b></small></>}{c.affectedFrom && <><br /><small>Affected dates: {fmtDay(Date.parse(c.affectedFrom))} – {fmtDay(Date.parse(c.affectedTo))}</small></>}{c.affectedFrom && <><br /><small>Affected dates: {c.affectedFrom} – {c.affectedTo}</small></>}
         {c.comment && <><br /><small>Partner comment: “{c.comment}”</small></>}
         {c.bookingRef && <><br /><small>New booking {c.bookingRef} at {hotelOf(s, c.newHotelId).name}</small></>}
       </div>
