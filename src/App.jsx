@@ -115,16 +115,6 @@ function Landing({ setRole }) {
             </button>
           ))}
         </div>
-        <div className="card">
-          <h2>Demo script</h2>
-          <ol className="script">
-            <li><b>Partner</b>: Hotel Lviv Center is overbooked. Report reservation 4412 998, propose UCU INN.</li>
-            <li><b>Traveler</b>: Olena compares up to 10 options, picks Rynok Square Suites and confirms.</li>
-            <li><b>Result</b>: new booking, partner told the EUR 90 difference, resolution time against 4.5 h.</li>
-            <li><b>Exception</b>: Reset, repeat, tick <i>Sell out next room</i> before confirming. The list refreshes; pick another.</li>
-            <li><b>Escalation</b>: report 4412 851 with "I will relocate", press <i>Clock +2 h</i>, resolve it as the agent.</li>
-          </ol>
-        </div>
       </section>
     </>
   )
