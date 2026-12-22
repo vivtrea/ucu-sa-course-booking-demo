@@ -397,7 +397,13 @@ function CaseView({ s, c, now, dispatch }) {
   const [outcome, setOutcome] = useState('')
   const [hotelId, setHotel] = useState('')
   const [note, setNote] = useState('')
-  const opts = c.status === 'Escalated to CS' ? L.alternatives(s, c.id) : []
+  const orig = hotelOf(s, r.hotelId)
+  const opts = c.status === 'Escalated to CS'
+    ? s.hotels
+        .filter((h) => !L.ineligibleReason(orig, h, r))
+        .map((h) => ({ hotel: h, km: L.distanceKm(orig, h), priceDiff: L.priceDiffFor(r, h), proposed: h.id === c.proposedHotelId }))
+        .sort((a, b) => b.proposed - a.proposed || a.km - b.km)
+    : []
   const ready = outcome && (outcome !== 'Relocated' || opts.some((o) => o.hotel.id === hotelId))
   return (
     <div className="caseview">
